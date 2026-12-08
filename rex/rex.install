@@ -15,3 +15,7 @@ defaults write com.superlogical.rex Workspace.terminalAllowsLigatures -bool true
 defaults write com.superlogical.rex Workspace.terminalFontSmoothing -bool false
 defaults write com.superlogical.rex Workspace.terminalImproveTextContrast -bool true
 defaults write com.superlogical.rex Workspace.terminalUsesDisplayP3 -bool true
+
+echo "- Making Option type special characters instead of sending Alt"
+
+defaults write com.superlogical.rex Workspace.terminalOptionKeyBehavior -string composesText
