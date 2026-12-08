@@ -11,7 +11,7 @@ rex.unbind("cmd+enter")
 -- ⌘B picks a git branch, most recently committed first, and switches to it
 -- in the focused terminal. Typing a name that isn't listed creates that branch.
 local function shell_quote(s)
-  if s:find("'", 1, true) then error("branch name contains a quote: " .. s, 0) end
+  if s:find("'", 1, true) then error("name contains a quote: " .. s, 0) end
   return "'" .. s .. "'"
 end
 
@@ -90,3 +90,46 @@ rex.action{
   end,
 }
 rex.bind("cmd+b", "git_branch_switch")
+
+-- ⌘L picks a project in ~/Developer, most recently modified first, and cds
+-- into it in the focused terminal.
+rex.action{
+  name = "developer_dir_open",
+  title = "Open Developer Directory",
+  description = "Pick a directory in ~/Developer and cd into it",
+  category = "Navigation",
+  keywords = "cd project directory developer",
+  run = function(ctx, args)
+    local home = os.getenv("HOME")
+    if not home or home == "" then error("HOME isn't set", 0) end
+    local root = home .. "/Developer"
+
+    local res, err = rex.exec({ "ls", "-1tp" }, { cwd = root, timeout = 10 })
+    if res == nil then error(err, 0) end
+    if not res.ok then error("couldn't list " .. root, 0) end
+
+    local items = {}
+    for line in res.stdout:gmatch("[^\n]+") do
+      local name = line:match("^(.+)/$")
+      if name and #items < 2000 then
+        items[#items + 1] = { id = name, icon = "folder" }
+      end
+    end
+
+    local choice, perr = rex.ui.pick{
+      title = "Open Directory",
+      placeholder = "Directory in ~/Developer",
+      items = items,
+    }
+    if choice == nil then
+      if perr == "cancelled" then return end
+      error(perr, 0)
+    end
+
+    local cmd = "cd " .. shell_quote(root .. "/" .. choice)
+    local ok, werr = rex.block.call("com.superlogical.terminal", "write",
+      { block_id = ctx.block_id, data = cmd .. "\r" })
+    if ok == nil then error(werr, 0) end
+  end,
+}
+rex.bind("cmd+l", "developer_dir_open")
