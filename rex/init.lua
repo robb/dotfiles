@@ -25,6 +25,24 @@ local function focused_cwd(ctx)
   return (pwd:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
 end
 
+-- The pickers type a command into the focused terminal, so they do nothing
+-- unless a shell is in the foreground there, not an editor or another program.
+local shells = { sh = true, bash = true, zsh = true, fish = true, dash = true, ksh = true, nu = true }
+
+local function at_shell(ctx)
+  local r = rex.block.call("com.superlogical.terminal", "process", { block_id = ctx.block_id })
+  local fg = r and r.foreground
+  local name = fg and fg.name and (fg.name:gsub("^%-", ""))
+  return name ~= nil and shells[name] == true
+end
+
+local function write_command(ctx, cmd)
+  if not at_shell(ctx) then return end
+  local ok, err = rex.block.call("com.superlogical.terminal", "write",
+    { block_id = ctx.block_id, data = cmd .. "\r" })
+  if ok == nil then error(err, 0) end
+end
+
 rex.action{
   name = "git_branch_switch",
   title = "Switch Git Branch",
@@ -32,6 +50,7 @@ rex.action{
   category = "Git",
   keywords = "git branch checkout switch",
   run = function(ctx, args)
+    if not at_shell(ctx) then return end
     local cwd = focused_cwd(ctx)
     if not cwd then error("couldn't find the terminal's working directory", 0) end
 
@@ -84,9 +103,7 @@ rex.action{
       cmd = "git switch " .. shell_quote(choice)
     end
 
-    local ok, werr = rex.block.call("com.superlogical.terminal", "write",
-      { block_id = ctx.block_id, data = cmd .. "\r" })
-    if ok == nil then error(werr, 0) end
+    write_command(ctx, cmd)
   end,
 }
 rex.bind("cmd+b", "git_branch_switch")
@@ -100,6 +117,7 @@ rex.action{
   category = "Navigation",
   keywords = "cd project directory developer",
   run = function(ctx, args)
+    if not at_shell(ctx) then return end
     local home = os.getenv("HOME")
     if not home or home == "" then error("HOME isn't set", 0) end
     local root = home .. "/Developer"
@@ -126,10 +144,7 @@ rex.action{
       error(perr, 0)
     end
 
-    local cmd = "cd " .. shell_quote(root .. "/" .. choice)
-    local ok, werr = rex.block.call("com.superlogical.terminal", "write",
-      { block_id = ctx.block_id, data = cmd .. "\r" })
-    if ok == nil then error(werr, 0) end
+    write_command(ctx, "cd " .. shell_quote(root .. "/" .. choice))
   end,
 }
 rex.bind("cmd+l", "developer_dir_open")
